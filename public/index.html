@@ -1,0 +1,49 @@
+<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Latihan ITNSA SMKData</title>
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f3f6f8,#101c26);--card:light-dark(#fff,#182835);--ink:light-dark(#142634,#e4eef4);--a:light-dark(#00647a,#63d0e0);--line:light-dark(#c8d6de,#2d4456)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+main{max-width:52rem;margin:auto;padding:1rem}h1{margin:.5rem 0}h2{border-bottom:3px solid var(--a);margin-top:2rem}
+nav a{display:inline-block;margin:0 .8rem .3rem 0;color:var(--a)}
+details{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.6rem .8rem;margin:.5rem 0}
+summary{cursor:pointer;font-weight:600}pre{background:var(--bg);padding:.6rem;overflow-x:auto;border-left:4px solid var(--a)}
+button{font:inherit;padding:.3rem .8rem}progress{width:100%}
+</style>
+<main><h1>Latihan ITNSA</h1>
+<p>Cara pakai: buka satu tiket, jalankan timer, kerjakan, cek hasil, baru centang. Ulangi dari snapshot bersih tanpa melihat langkah.</p>
+<progress id="p" value="0"></progress><div id="n"></div>
+<nav id="nav"></nav><div id="isi"></div>
+<script>
+// [judul, menit, siapkan/buka, langkah, cek, berhasil jika, kalau gagal]
+const D={
+"0. Persiapan":[
+["Laptop dan aplikasi",60,"Laptop 12 thread, RAM 16 GB, SSD 256 GB, LAN gigabit. ISO Debian 13, Windows Server 2025, Windows 11. VMware Workstation, akses CML (atau Packet Tracer untuk dasar).","Aktifkan virtualisasi di BIOS\nPasang VMware\nDi Virtual Network Editor buat VMnet2 (LAN) dan VMnet3 (DMZ), tanpa DHCP","Get-ComputerInfo -Property HyperV*\nipconfig /all","Adapter VMnet muncul dan VM bisa dinyalakan.","Periksa BIOS; matikan Hyper-V bila VMware menolak jalan."],
+["VM dasar dan snapshot",90,"VMware. RAM saran: Linux 1 GB, Windows Server 4 GB, Windows 11 4 GB. Nyalakan hanya yang dipakai.","Instal tiap OS sekali\nBeri nama srv-lnx, dc1, winclt\nMatikan lalu ambil snapshot BERSIH","hostname\nip a      # Linux\nipconfig  # Windows","Nama dan IP sesuai tabel alamat buatanmu; snapshot bisa dikembalikan.","Cek adapter VM ada di VMnet yang sama."]],
+"A. Troubleshooting (10%)":[
+["Pola mencari gangguan",20,"Tiket gangguan dari guru (guru merusak satu hal) dan lembar jawaban: gejala, penyebab, perbaikan, bukti.","Cek dari bawah: kabel/adapter, IP, gateway, DNS, port, layanan, firewall, log","ip a; ip r\nping GATEWAY\ndig NAMA\nss -lntup\nsystemctl --failed\njournalctl -xeu NAMA-LAYANAN\n# Windows\nTest-NetConnection HOST -Port 80","Layanan pulih, tetap pulih setelah reboot, penyebab tertulis.","Kembali ke lapisan terakhir yang masih normal."]],
+"B. Network / CML (20%)":[
+["VLAN, trunk, EtherChannel",30,"CML: 2 switch, 2 PC. Buka console switch.","vlan 10\ninterface range g0/1-2\n channel-group 1 mode active\ninterface port-channel 1\n switchport trunk encapsulation dot1q\n switchport mode trunk\ninterface g0/0\n switchport mode access\n switchport access vlan 10","show vlan brief\nshow interfaces trunk\nshow etherchannel summary","Po1 berstatus SU, PC satu VLAN bisa ping.","Samakan mode dan VLAN di kedua sisi."],
+["OSPF, NAT, ACL",45,"CML: 2 router, 1 router ISP, 1 PC.","Beri IP dan no shutdown\nrouter ospf 1, network ... area 0\nTandai ip nat inside/outside\naccess-list 1 permit 192.168.10.0 0.0.0.255\nip nat inside source list 1 interface g0/1 overload\nUji dulu, baru pasang ACL pembatas","show ip ospf neighbor\nshow ip route ospf\nshow ip nat translations\nshow access-lists","Neighbor FULL, PC tembus ISP, counter ACL naik.","Cek wildcard, area, dan arah ACL (in/out)."]],
+"C. Windows (35%)":[
+["AD dan DNS",40,"dc1 dengan IP statis. Buka PowerShell sebagai Administrator.","Install-WindowsFeature AD-Domain-Services -IncludeManagementTools\nInstall-ADDSForest -DomainName lks.test\nSetelah reboot, gabungkan winclt ke domain (DNS client = IP dc1)","Get-ADDomain\ndcdiag /q\nResolve-DnsName dc1.lks.test","Domain terbaca, dcdiag tanpa error berarti, user domain bisa login di winclt.","Periksa DNS client dan selisih jam."],
+["DHCP, user, share, GPO",45,"dc1, winclt, konsol Group Policy Management.","Install-WindowsFeature DHCP -IncludeManagementTools\nAdd-DhcpServerInDC\nBuat scope, option gateway dan DNS\nBuat OU, grup, user\nNew-SmbShare -Name data -Path C:\\data -ChangeAccess \"LKS\\staff\"\nBuat GPO dan tautkan ke OU","ipconfig /renew\ngpupdate /force\ngpresult /r\nGet-SmbShareAccess data","Client dapat IP, GPO tampil, anggota grup bisa menulis, yang lain ditolak.","Cek izin NTFS selain izin share; cek letak user di OU."]],
+"D. Linux (35%)":[
+["IP statis dan SSH key",20,"srv-lnx dan client Linux.","Edit /etc/network/interfaces (static, address, gateway)\nsystemctl restart networking\napt install openssh-server\nssh-keygen lalu ssh-copy-id user@IP","ip -br a\nssh user@IP hostname","SSH masuk dengan key tanpa password akun.","Cek izin ~/.ssh dan journalctl -u ssh."],
+["DNS (BIND9) dan DHCP (Kea)",45,"srv-lnx. Paket: bind9 bind9-utils dnsutils kea-dhcp4-server.","Daftarkan zona di named.conf.local\nBuat zone file: SOA, NS, A, PTR\nAtur subnet dan pool di /etc/kea/kea-dhcp4.conf\nRestart layanan","named-checkconf -z\ndig @IP www.lks.test +short\ndig @IP -x IP +short\nkea-dhcp4 -t /etc/kea/kea-dhcp4.conf","Forward dan reverse benar, client dapat IP.","Cek titik di akhir FQDN, serial, dan journalctl."],
+["Web, TLS, HAProxy",45,"web01, web02, ha-prx01. Paket nginx, haproxy, openssl.","Isi halaman web berbeda di tiap server\nBuat sertifikat dengan openssl\nBuat frontend dan backend roundrobin\nLanjutan: keepalived di dua proxy","haproxy -c -f /etc/haproxy/haproxy.cfg\ncurl -k https://IP\ncurl -k https://IP","Jawaban bergantian; satu web dimatikan, situs tetap hidup.","Cek health check, port, dan sertifikat."],
+["Mail dan firewall",60,"int-mail dan fw. Paket postfix dovecot-imapd nftables swaks.","Atur domain mail dan record MX\nBuat dua user, kirim surat\nDi fw: default drop, izinkan established, loopback, SSH, layanan diminta, NAT","swaks --to siswa@lks.test --server IP\nss -lntp\nnft -c -f /etc/nftables.conf\nnft list ruleset","Surat masuk; port yang diminta terbuka, lainnya tertutup.","Baca journalctl -u postfix; pastikan SSH tidak terkunci."],
+["Ansible",45,"Satu control node, target Linux dengan SSH key. Target Windows perlu WinRM dan koleksi ansible.windows.","Buat inventory\nBuat playbook pasang nginx dan salin halaman\nJalankan dua kali","ansible all -i hosts -m ping\nansible-playbook -i hosts site.yml --syntax-check\nansible-playbook -i hosts site.yml","Jalan kedua: changed=0 dan failed=0.","Cek indentasi YAML, become, dan user remote."]],
+"Jadwal dan simulasi":[
+["Rencana 1–24 Januari 2027",15,"Kalender dan lembar nilai.","5 Jan: batas daftar\n1–10: persiapan dan dasar\n11–17: technical meeting, modul C dan D\n18–21: modul A, B, simulasi penuh\n22–23: ulang yang lemah, istirahat\n24: orientasi","Simulasi: A 90 menit, B 150, C 270, D 270 (acuan 13 jam nasional 2026)","Tiket selesai tanpa panduan dan dalam batas waktu.","Ulangi tiket gagal dua hari kemudian. Cek tanggal resmi di technical meeting."]]};
+const S={get(){try{return JSON.parse(localStorage.itnsa)||{}}catch{return{}}},set(v){try{localStorage.itnsa=JSON.stringify(v)}catch{}}};
+const done=S.get(),el=(t,x,p)=>{const e=document.createElement(t);e.textContent=x;p.append(e);return e};
+const all=[];let i=0;
+for(const[m,L]of Object.entries(D)){const h=el("h2",m,isi);h.id="m"+i++;el("a",m,nav).href="#"+h.id;
+ for(const[j,t,s,l,c,ok,f]of L){all.push(j);const d=el("details","",isi);el("summary",j+" ("+t+" menit)",d);
+  el("h4","Siapkan dan buka",d);el("p",s,d);el("h4","Langkah",d);el("pre",l,d);el("h4","Cek hasil",d);el("pre",c,d);
+  el("p","Berhasil jika: "+ok,d);el("p","Kalau gagal: "+f,d);
+  const b=el("button","Mulai timer",d);let id;b.onclick=()=>{clearInterval(id);const end=Date.now()+t*6e4;id=setInterval(()=>{const r=Math.max(0,Math.ceil((end-Date.now())/1000));b.textContent=r?Math.floor(r/60)+":"+String(r%60).padStart(2,"0"):"Waktu habis";if(!r)clearInterval(id)},500)};
+  const w=el("label"," ",d),k=document.createElement("input");k.type="checkbox";k.checked=!!done[j];w.prepend(k);w.append("Sudah dicek dan berhasil");k.onchange=()=>{done[j]=k.checked;S.set(done);hit()}}}
+function hit(){const x=all.filter(j=>done[j]).length;p.max=all.length;p.value=x;n.textContent=x+" dari "+all.length+" tiket selesai di browser ini"}
+hit()
+</script></main></html>
